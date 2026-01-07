@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣八大關鍵基礎設施與警力部署戰略地圖</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Rajdhani for Tech feel -->
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Noto+Sans+TC:wght@300;400;700&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        tech: {
+                            bg: '#f1f5f9', // Slate 100
+                            panel: 'rgba(255, 255, 255, 0.85)',
+                            primary: '#0f172a', // Slate 900
+                            accent: '#0284c7', // Sky 600
+                            cyan: '#0891b2', // Cyan 600 (Darker for light bg)
+                            green: '#059669', // Emerald 600
+                            red: '#dc2626',
+                            purple: '#9333ea', // Purple for Bao-2
+                            orange: '#d97706', // Orange for Bao-7
+                            border: 'rgba(148, 163, 184, 0.4)'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        tech: ['"Rajdhani"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { 
+            background-color: #f1f5f9; 
+            color: #334155; /* Slate 700 */
+        }
+        
+        /* Map Light Mode Overrides */
+        .leaflet-container { background: #f1f5f9; }
+        
+        /* Tech Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #e2e8f0; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 2px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* Custom Popup Styling - Light Mode */
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background: rgba(255, 255, 255, 0.95);
+            color: #1e293b;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            border-radius: 4px;
+            backdrop-filter: blur(4px);
+        }
+        .leaflet-popup-content { margin: 12px; font-family: 'Noto Sans TC', sans-serif; }
+        .leaflet-popup-close-button { color: #64748b !important; }
+
+        /* Custom Checkbox */
+        .tech-checkbox {
+            appearance: none;
+            background-color: #fff;
+            border: 2px solid #cbd5e1;
+            width: 1.25rem;
+            height: 1.25rem;
+            display: inline-block;
+            position: relative;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        .tech-checkbox:checked {
+            background-color: #0284c7;
+            border-color: #0284c7;
+            box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+        }
+        .tech-checkbox:checked::after {
+            content: '✔';
+            position: absolute;
+            top: -2px;
+            left: 2px;
+            color: #fff;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        
+        /* Special Police Checkbox variants */
+        .tech-checkbox-purple:checked { background-color: #9333ea; border-color: #9333ea; }
+        .tech-checkbox-orange:checked { background-color: #d97706; border-color: #d97706; }
+
+        /* Subtle grid pattern */
+        .grid-bg {
+            background-image: 
+                linear-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+            pointer-events: none;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 0;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body class="overflow-hidden flex h-screen w-screen">
+
+    <!-- Sidebar -->
+    <div class="sidebar w-80 h-full flex flex-col absolute left-0 top-0 transition-transform duration-300 transform z-[1000] border-r border-slate-200 backdrop-blur-md bg-white/90 shadow-xl" 
+         id="sidebar">
+         
+         <div class="grid-bg"></div>
+
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-200 bg-white/50 relative z-10">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="font-tech font-bold text-2xl text-slate-800 tracking-wider flex items-center">
+                        <span class="bg-blue-600 text-white p-1 rounded mr-2 text-sm"><i class="fa-solid fa-shield-halved"></i></span>
+                        TACTICAL MAP
+                    </h1>
+                    <p class="text-xs text-slate-500 font-sans tracking-widest mt-1 ml-1">關鍵基礎設施戰略部署圖</p>
+                </div>
+                <button id="toggleSidebarMobile" class="md:hidden text-slate-500 hover:text-slate-800"><i class="fa-solid fa-times"></i></button>
+            </div>
+        </div>
+
+        <!-- Content -->
+        <div class="p-5 flex-1 overflow-y-auto relative z-10 custom-scrollbar">
+            
+            <!-- Stats Panel -->
+            <div class="bg-white border-l-4 border-blue-600 p-4 mb-6 rounded shadow-sm relative overflow-hidden group">
+                <div class="flex justify-between items-end relative z-10">
+                    <div>
+                        <p class="text-xs text-blue-600 font-bold font-tech uppercase tracking-wider mb-1">DEPLOYED UNITS</p>
+                        <h2 class="text-4xl font-tech font-bold text-slate-800" id="policeCount">0</h2>
+                        <p class="text-[10px] text-slate-500 mt-1">目前顯示警力據點總數</p>
+                    </div>
+                    <i class="fa-solid fa-building-shield text-slate-100 text-5xl absolute right-2 bottom-0 group-hover:text-blue-50 transition-all duration-500"></i>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="space-y-6">
+                
+                <!-- Toggle Police Only -->
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded border border-slate-200 hover:border-blue-300 transition-colors shadow-sm">
+                    <span class="text-sm font-bold text-slate-700 flex items-center">
+                        <i class="fa-solid fa-eye-slash mr-2 text-slate-400"></i>戰術視圖 (僅顯示警力)
+                    </span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="policeOnlyToggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-checked:shadow-lg"></div>
+                    </label>
+                </div>
+
+                <!-- Special Police Filters -->
+                <div class="bg-slate-50 p-3 rounded border border-slate-200">
+                    <h3 class="font-tech font-bold text-slate-500 mb-2 border-b border-slate-200 pb-1 text-sm tracking-wider uppercase">
+                        SPECIAL FORCES <span class="text-[10px] text-slate-400 ml-1">特種警力</span>
+                    </h3>
+                    <div class="space-y-2">
+                        <div class="flex items-center space-x-3 p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer" onclick="toggleFilter('sps2')">
+                            <input type="checkbox" id="filter-sps2" value="sps2" checked class="tech-checkbox tech-checkbox-purple">
+                            <i class="fa-solid fa-shield-cat w-5 text-center text-sm text-purple-600"></i>
+                            <span class="text-sm text-slate-700 font-bold">保二總隊 (關鍵設施)</span>
+                        </div>
+                        <div class="flex items-center space-x-3 p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer" onclick="toggleFilter('sps7')">
+                            <input type="checkbox" id="filter-sps7" value="sps7" checked class="tech-checkbox tech-checkbox-orange">
+                            <i class="fa-solid fa-shield-dog w-5 text-center text-sm text-orange-600"></i>
+                            <span class="text-sm text-slate-700 font-bold">保七總隊 (資源金融)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Regular Filters -->
+                <div>
+                    <h3 class="font-tech font-bold text-slate-400 mb-3 border-b border-slate-200 pb-1 text-sm tracking-wider uppercase flex justify-between">
+                        SECTOR FILTER <span class="text-[10px] bg-slate-100 px-1 rounded text-slate-400">SELECT ACTIVE</span>
+                    </h3>
+                    <div class="space-y-2" id="categoryFilters">
+                        <!-- Filters generated by JS -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Footer / Export -->
+        <div class="p-4 border-t border-slate-200 bg-slate-50/80 relative z-10">
+            <button onclick="exportCSV()" class="w-full bg-white hover:bg-blue-50 border border-blue-200 text-blue-600 font-bold py-2 px-4 rounded transition-all duration-300 flex items-center justify-center gap-2 group shadow-sm hover:shadow-md">
+                <i class="fa-solid fa-file-export text-blue-500 group-hover:rotate-12 transition-transform"></i> 
+                <span class="font-tech tracking-wider text-sm">EXPORT DATA.CSV</span>
+            </button>
+            <div class="text-[10px] text-slate-400 text-center mt-3 font-mono">
+                SYSTEM STATUS: ONLINE <span class="animate-pulse text-green-500">●</span><br>
+                SOURCE: GOV.TW OPEN DATA & RESEARCH
+            </div>
+        </div>
+    </div>
+
+    <!-- Toggle Button for Mobile -->
+    <button id="sidebarToggleBtn" class="absolute top-4 left-4 z-[999] bg-white text-slate-700 border border-slate-200 p-2 rounded shadow-md md:hidden">
+        <i class="fa-solid fa-bars"></i>
+    </button>
+
+    <!-- Map Container -->
+    <div id="map" class="flex-1 ml-0 md:ml-80 transition-all duration-300 bg-slate-100"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        // --- DATA ---
+        
+        const categories = {
+            energy: { label: "能源領域", color: "#ef4444", icon: "fa-bolt" },
+            water: { label: "水資源領域", color: "#0ea5e9", icon: "fa-water" },
+            comms: { label: "通訊傳播", color: "#d946ef", icon: "fa-tower-broadcast" },
+            transport: { label: "交通領域", color: "#f59e0b", icon: "fa-plane" },
+            finance: { label: "金融領域", color: "#ea580c", icon: "fa-coins" },
+            emergency: { label: "救援與醫院", color: "#10b981", icon: "fa-heart-pulse" },
+            gov: { label: "政府機關", color: "#64748b", icon: "fa-landmark" },
+            tech: { label: "高科技園區", color: "#3b82f6", icon: "fa-microchip" },
+            // Internal categories for processing but not generated in main list (handled separately)
+            sps2: { label: "保二總隊", color: "#9333ea", icon: "fa-shield-cat" },
+            sps7: { label: "保七總隊", color: "#d97706", icon: "fa-shield-dog" }
+        };
+
+        // rawData Structure:
+        // Regular Infra: { cat: '...', name: '...', lat: ..., lng: ..., ps: '...', ps_lat: ..., ps_lng: ... }
+        // Special Police (Bao-2/7) acting as Infra Guard: { cat: 'sps2'/'sps7', name: 'Unit Name', lat: ..., lng: ..., desc: 'Defending ...' }
+
+        const rawData = [
+            // --- SPS2: 保二總隊 (Bao-2) Data ---
+            // 1st Corps (North)
+            { cat: "sps2", name: "保二第一大隊-第一中隊", addr: "新北市石門區 (核一廠)", lat: 25.289, lng: 121.587, desc: "防護：核能一廠 (除役保安)" },
+            { cat: "sps2", name: "保二第一大隊-第二中隊", addr: "新北市萬里區 (核二廠)", lat: 25.205, lng: 121.657, desc: "防護：核能二廠" },
+            { cat: "sps2", name: "保二第一大隊-第三中隊", addr: "基隆市 (基隆港)", lat: 25.130, lng: 121.740, desc: "防護：基隆港各貨櫃中心 (中華、聯興、台基等小隊)" },
+            { cat: "sps2", name: "保二台北港小隊", addr: "新北市八里區", lat: 25.148, lng: 121.395, desc: "防護：臺北港" },
+            { cat: "sps2", name: "保二汐止貨櫃中隊群", addr: "新北市汐止區大同路", lat: 25.068, lng: 121.660, desc: "防護：內陸貨櫃場 (中國、長榮、東亞等)" },
+            
+            // 2nd Corps (Tech - North/Central)
+            { cat: "sps2", name: "保二第二大隊-第一中隊", addr: "新竹市園區一路 (竹科)", lat: 24.783, lng: 121.015, desc: "防護：新竹科學園區核心區" },
+            { cat: "sps2", name: "保二竹村分隊", addr: "新竹縣寶山鄉 (2奈米基地)", lat: 24.765, lng: 121.010, desc: "防護：台積電寶山擴建區 (2奈米)" },
+            { cat: "sps2", name: "保二竹南分隊", addr: "苗栗縣竹南鎮", lat: 24.710, lng: 120.915, desc: "防護：竹南園區 (先進封測)" },
+            { cat: "sps2", name: "保二銅鑼小隊", addr: "苗栗縣銅鑼鄉", lat: 24.475, lng: 120.785, desc: "防護：銅鑼科學園區" },
+            
+            // 3rd Corps (Central)
+            { cat: "sps2", name: "保二第三大隊-第二中隊", addr: "臺中市大雅區 (中科)", lat: 24.212, lng: 120.609, desc: "防護：中部科學園區 (7奈米/28奈米)" },
+            { cat: "sps2", name: "保二台中港警衛群", addr: "臺中市梧棲區 (台中港)", lat: 24.255, lng: 120.525, desc: "防護：台中港區、建新卸煤碼頭、各貨櫃中心" },
+            // { cat: "sps2", name: "保二中火支援警力", addr: "臺中市龍井區", lat: 24.213, lng: 120.483, desc: "防護：台中發電廠 (與港警配合)" },
+
+            // 4th Corps (South)
+            { cat: "sps2", name: "保二第四大隊-南科中隊", addr: "台南市新市區 (南科)", lat: 23.109, lng: 120.285, desc: "防護：南部科學園區 (3奈米/5奈米)" },
+            { cat: "sps2", name: "保二高科分隊", addr: "高雄市路竹區", lat: 22.845, lng: 120.260, desc: "防護：高雄科學園區" },
+            { cat: "sps2", name: "保二恆春分遣隊", addr: "屏東縣恆春鎮 (核三廠)", lat: 21.958, lng: 120.752, desc: "防護：核能三廠" },
+            { cat: "sps2", name: "保二興達駐防警力", addr: "高雄市永安區", lat: 22.857, lng: 120.197, desc: "防護：興達發電廠 & 天然氣接收站周邊" },
+            { cat: "sps2", name: "保二高雄港小隊群", addr: "高雄市小港區/前鎮區", lat: 22.560, lng: 120.355, desc: "防護：高雄港各貨櫃中心 (63/66/69/70/七櫃)" },
+
+            // --- SPS7: 保七總隊 (Bao-7) Data ---
+            // 1st Corps (Finance)
+            { cat: "sps7", name: "保七第一大隊 (台銀總行)", addr: "臺北市重慶南路一段", lat: 25.043, lng: 121.512, desc: "防護：國家金庫、黃金儲備" },
+            { cat: "sps7", name: "保七台中分隊", addr: "臺中市自由路", lat: 24.138, lng: 120.680, desc: "防護：臺灣銀行台中分行金庫" },
+            { cat: "sps7", name: "保七高雄分隊", addr: "高雄市中正四路", lat: 22.628, lng: 120.293, desc: "防護：臺灣銀行高雄分行金庫" },
+
+            // 2nd Corps (Water)
+            { cat: "sps7", name: "保七第二大隊-第一中隊", addr: "桃園市石門水庫", lat: 24.814, lng: 121.246, desc: "防護：石門水庫 (壩頂/後池/阿姆坪)" },
+            { cat: "sps7", name: "保七台北水源小隊", addr: "新北市新店區", lat: 24.912, lng: 121.575, desc: "防護：翡翠水庫 & 水源特定區" },
+            { cat: "sps7", name: "保七第二大隊部 (曾文)", addr: "台南市楠西區", lat: 23.262, lng: 120.536, desc: "防護：曾文水庫" },
+            { cat: "sps7", name: "保七高屏溪中隊", addr: "屏東市", lat: 22.650, lng: 120.450, desc: "防護：高屏溪攔河堰 (高雄水源)" },
+
+            // --- Regular Infrastructure (Updated PS links where applicable) ---
+            // Energy
+            { cat: "energy", name: "第一核能發電廠", addr: "新北市石門區", lat: 25.289, lng: 121.587, ps: "金山分局乾華所", ps_addr: "新北市石門區", ps_dist: 3.5, ps_lat: 25.275, ps_lng: 121.605 },
+            { cat: "energy", name: "第二核能發電廠", addr: "新北市萬里區", lat: 25.205, lng: 121.657, ps: "金山分局野柳所", ps_addr: "新北市萬里區", ps_dist: 2, ps_lat: 25.203, ps_lng: 121.685 },
+            { cat: "energy", name: "第三核能發電廠", addr: "屏東縣恆春鎮", lat: 21.958, lng: 120.752, ps: "恆春分局 (8km外)", ps_addr: "-", ps_dist: 8, ps_lat: null, ps_lng: null },
+            { cat: "energy", name: "第四核能發電廠", addr: "新北市貢寮區", lat: 25.038, lng: 121.933, ps: "瑞芳分局福隆所", ps_addr: "新北市貢寮區", ps_dist: 5, ps_lat: 25.015, ps_lng: 121.945 },
+            { cat: "energy", name: "台中火力發電廠", addr: "臺中市龍井區", lat: 24.213, lng: 120.483, ps: "清水分局龍井所", ps_addr: "臺中市龍井區", ps_dist: 4, ps_lat: 24.195, ps_lng: 120.556 }, 
+            { cat: "energy", name: "興達火力發電廠", addr: "高雄市永安區", lat: 22.857, lng: 120.197, ps: "永安分駐所", ps_addr: "高雄市永安區", ps_dist: 3, ps_lat: 22.825, ps_lng: 120.228 },
+            { cat: "energy", name: "大潭發電廠", addr: "桃園市觀音區", lat: 25.034, lng: 121.048, ps: "大園分局觀音所", ps_addr: "桃園市觀音區", ps_dist: 4.5, ps_lat: 25.037, ps_lng: 121.082 },
+            
+            // Water
+            { cat: "water", name: "石門水庫", addr: "桃園市大溪區", lat: 24.814, lng: 121.246, ps: "大溪分局復興所", ps_addr: "桃園市大溪區", ps_dist: 4, ps_lat: 24.821, ps_lng: 121.350 }, 
+            { cat: "water", name: "翡翠水庫", addr: "新北市新店區", lat: 24.912, lng: 121.575, ps: "新店分局 (8km外)", ps_addr: "-", ps_dist: 8, ps_lat: null, ps_lng: null },
+            { cat: "water", name: "直潭淨水場", addr: "新北市新店區", lat: 24.935, lng: 121.538, ps: "新店分局直潭所", ps_addr: "新北市新店區", ps_dist: 2, ps_lat: 24.928, ps_lng: 121.536 },
+
+            // Comms
+            { cat: "comms", name: "中華電信博愛路大樓", addr: "臺北市中正區", lat: 25.038, lng: 121.511, ps: "中正一分局博愛所", ps_addr: "臺北市中正區", ps_dist: 0.15, ps_lat: 25.041, ps_lng: 121.510 },
+            { cat: "comms", name: "海纜登陸站(淡水)", addr: "新北市淡水區", lat: 25.185, lng: 121.425, ps: "淡水分局沙崙所", ps_addr: "新北市淡水區", ps_dist: 2, ps_lat: 25.182, ps_lng: 121.420 },
+            { cat: "comms", name: "海纜登陸站(枋山)", addr: "屏東縣枋山鄉", lat: 22.253, lng: 120.654, ps: "恆春分局枋山所", ps_addr: "屏東縣枋山鄉", ps_dist: 3.5, ps_lat: 22.260, ps_lng: 120.658 },
+            
+            // Transport
+            { cat: "transport", name: "雪山隧道北口", addr: "新北坪林", lat: 24.910, lng: 121.720, ps: "國道警坪林分隊", ps_addr: "新北市坪林區", ps_dist: 0.5, ps_lat: 24.915, ps_lng: 121.722 },
+            { cat: "transport", name: "高鐵臺中站行控中心", addr: "臺中市烏日區", lat: 24.112, lng: 120.616, ps: "烏日分局高鐵所", ps_addr: "臺中市烏日區", ps_dist: 0.3, ps_lat: 24.110, ps_lng: 120.615 },
+            { cat: "transport", name: "臺鐵臺北總站", addr: "臺北市中正區", lat: 25.048, lng: 121.517, ps: "北車前派出所", ps_addr: "臺北市中正區", ps_dist: 0.1, ps_lat: 25.047, ps_lng: 121.518 },
+            { cat: "transport", name: "高雄港", addr: "高雄市鼓山區", lat: 22.616, lng: 120.272, ps: "高雄港警鼓山所", ps_addr: "高雄市鼓山區", ps_dist: 0.5, ps_lat: 22.618, ps_lng: 120.270 },
+            { cat: "transport", name: "桃園國際機場", addr: "桃園市大園區", lat: 25.079, lng: 121.234, ps: "航警局二航站所", ps_addr: "機場內", ps_dist: 0, ps_lat: 25.078, ps_lng: 121.233 },
+            
+            // Finance
+            { cat: "finance", name: "中央銀行總行", addr: "臺北市中正區", lat: 25.033, lng: 121.517, ps: "中正一分局牯嶺所", ps_addr: "臺北市中正區", ps_dist: 0.3, ps_lat: 25.030, ps_lng: 121.516 },
+            { cat: "finance", name: "臺灣證券交易所", addr: "臺北市信義區(101)", lat: 25.033, lng: 121.565, ps: "信義分局世貿所", ps_addr: "臺北市信義區", ps_dist: 0.3, ps_lat: 25.035, ps_lng: 121.562 },
+            
+            // Emergency
+            { cat: "emergency", name: "臺大醫院", addr: "臺北市中正區", lat: 25.041, lng: 121.519, ps: "中正一分局詔安街所", ps_addr: "臺北市中正區", ps_dist: 0.2, ps_lat: 25.042, ps_lng: 121.518 },
+            { cat: "emergency", name: "疾病管制署(CDC)", addr: "臺北市南港區", lat: 25.049, lng: 121.588, ps: "南港分局南港所", ps_addr: "臺北市南港區", ps_dist: 0.5, ps_lat: 25.053, ps_lng: 121.600 },
+            
+            // Government
+            { cat: "gov", name: "中華民國總統府", addr: "臺北市中正區", lat: 25.040, lng: 121.512, ps: "中正一分局博愛所", ps_addr: "臺北市中正區", ps_dist: 0.05, ps_lat: 25.041, ps_lng: 121.510 },
+            { cat: "gov", name: "行政院", addr: "臺北市中正區", lat: 25.044, lng: 121.522, ps: "忠孝西路派出所", ps_addr: "臺北市中正區", ps_dist: 0.3, ps_lat: 25.046, ps_lng: 121.518 },
+            { cat: "gov", name: "臺中市政府", addr: "臺中市西屯區", lat: 24.162, lng: 120.640, ps: "第四分局市政府所", ps_addr: "市政大樓內", ps_dist: 0, ps_lat: 24.162, ps_lng: 120.641 },
+            { cat: "gov", name: "臺南市政府", addr: "臺南市安平區", lat: 22.993, lng: 120.185, ps: "第四分局永華所", ps_addr: "臺南市安平區", ps_dist: 0.1, ps_lat: 22.992, ps_lng: 120.186 },
+            { cat: "gov", name: "高雄市政府", addr: "高雄市苓雅區", lat: 22.620, lng: 120.312, ps: "苓雅分局五權所", ps_addr: "高雄市苓雅區", ps_dist: 0.3, ps_lat: 22.623, ps_lng: 120.315 },
+            
+            // Tech
+            { cat: "tech", name: "新竹科學園區", addr: "新竹市東區", lat: 24.783, lng: 121.015, ps: "第一分局科園所", ps_addr: "新竹市東區", ps_dist: 0.5, ps_lat: 24.780, ps_lng: 121.018 },
+            { cat: "tech", name: "中部科學園區", addr: "臺中市西屯區", lat: 24.212, lng: 120.609, ps: "西屯分局市政所", ps_addr: "臺中市西屯區", ps_dist: 0.2, ps_lat: 24.162, ps_lng: 120.640 }, 
+            { cat: "tech", name: "南部科學園區", addr: "臺南市新市區", lat: 23.109, lng: 120.285, ps: "新市分局南科所", ps_addr: "臺南市新市區", ps_dist: 0.1, ps_lat: 23.110, ps_lng: 120.284 },
+            { cat: "tech", name: "麥寮六輕工業區", addr: "雲林縣麥寮鄉", lat: 23.784, lng: 120.182, ps: "麥寮分局台塑六輕所", ps_addr: "雲林縣麥寮鄉", ps_dist: 1, ps_lat: 23.780, ps_lng: 120.190 }
+        ];
+
+        let map;
+        let layerGroups = {};
+        let connectionLines = [];
+
+        // Icons
+        const createIcon = (color, type) => {
+            if (type === 'police') {
+                // Regular Police: Blue
+                const html = `
+                   <div class="relative flex items-center justify-center w-10 h-10 group">
+                     <div class="absolute w-full h-full bg-blue-500 opacity-20 rounded-full animate-ping"></div>
+                     <div class="relative z-10 text-blue-700 drop-shadow-md">
+                         <i class="fa-solid fa-shield-halved text-2xl" style="-webkit-text-stroke: 1px white;"></i>
+                     </div>
+                   </div>`;
+                return L.divIcon({ className: 'custom-icon-police', html: html, iconSize: [40, 40], iconAnchor: [20, 20] });
+            } else if (type === 'sps2') {
+                // Bao-2: Purple Shield
+                const html = `
+                   <div class="relative flex items-center justify-center w-12 h-12 group z-50">
+                     <div class="absolute w-full h-full bg-purple-500 opacity-30 rounded-full animate-pulse"></div>
+                     <div class="relative z-10 text-purple-700 drop-shadow-lg transform hover:scale-110 transition-transform">
+                         <i class="fa-solid fa-shield-cat text-3xl" style="-webkit-text-stroke: 1.5px white;"></i>
+                     </div>
+                   </div>`;
+                return L.divIcon({ className: 'custom-icon-sps2', html: html, iconSize: [48, 48], iconAnchor: [24, 24] });
+            } else if (type === 'sps7') {
+                // Bao-7: Orange Shield
+                const html = `
+                   <div class="relative flex items-center justify-center w-12 h-12 group z-50">
+                     <div class="absolute w-full h-full bg-orange-500 opacity-30 rounded-full animate-pulse"></div>
+                     <div class="relative z-10 text-orange-600 drop-shadow-lg transform hover:scale-110 transition-transform">
+                         <i class="fa-solid fa-shield-dog text-3xl" style="-webkit-text-stroke: 1.5px white;"></i>
+                     </div>
+                   </div>`;
+                return L.divIcon({ className: 'custom-icon-sps7', html: html, iconSize: [48, 48], iconAnchor: [24, 24] });
+            } else {
+                // Infra
+                const html = `
+                   <div class="relative flex items-center justify-center w-6 h-6">
+                     <div class="relative z-10 w-3 h-3 rounded-full border border-white shadow-[0_0_5px_rgba(0,0,0,0.3)]" style="background-color: ${color}"></div>
+                     <div class="absolute w-full h-full rounded-full opacity-30" style="background-color: ${color}"></div>
+                   </div>`;
+                return L.divIcon({ className: 'custom-icon-infra', html: html, iconSize: [24, 24], iconAnchor: [12, 12] });
+            }
+        };
+
+        function initMap() {
+            // Light Mode Map
+            map = L.map('map', { zoomControl: false, attributionControl: false }).setView([23.7, 121.0], 8);
+            L.control.zoom({ position: 'topright' }).addTo(map);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            renderMarkers();
+        }
+
+        function renderMarkers() {
+            // Clear layers
+            Object.values(layerGroups).forEach(group => map.removeLayer(group));
+            connectionLines.forEach(line => map.removeLayer(line));
+            connectionLines = [];
+            layerGroups = {};
+
+            // Get filters
+            const activeCategories = Array.from(document.querySelectorAll('input[name="catFilter"]:checked')).map(cb => cb.value);
+            const showPoliceOnly = document.getElementById('policeOnlyToggle').checked;
+            const showSps2 = document.getElementById('filter-sps2').checked;
+            const showSps7 = document.getElementById('filter-sps7').checked;
+
+            let policeStationCount = 0;
+            const displayedPolice = new Set(); 
+
+            rawData.forEach(item => {
+                // Handling Special Police Units (SPS)
+                if (item.cat === 'sps2' || item.cat === 'sps7') {
+                    if (item.cat === 'sps2' && !showSps2) return;
+                    if (item.cat === 'sps7' && !showSps7) return;
+
+                    if (!layerGroups[item.cat]) layerGroups[item.cat] = L.layerGroup().addTo(map);
+
+                    const color = item.cat === 'sps2' ? '#9333ea' : '#d97706';
+                    const iconType = item.cat;
+                    
+                    const marker = L.marker([item.lat, item.lng], {
+                        icon: createIcon(color, iconType)
+                    }).bindPopup(`
+                        <div class="border-l-4 pl-3" style="border-color: ${color}">
+                            <div class="font-bold text-lg mb-1 tracking-wide" style="color: ${color}">
+                                <i class="fa-solid ${iconType === 'sps2' ? 'fa-shield-cat' : 'fa-shield-dog'}"></i> ${item.name}
+                            </div>
+                            <div class="text-slate-800 text-sm mb-1 font-bold">駐地：${item.addr}</div>
+                            <div class="text-xs text-slate-500 font-mono mb-2 bg-slate-50 p-1 rounded border border-slate-200">${item.desc}</div>
+                            <div class="mt-2 text-[10px] text-white inline-block px-2 py-0.5 rounded shadow-sm" style="background-color: ${color}">SPECIAL UNIT</div>
+                        </div>
+                    `);
+                    layerGroups[item.cat].addLayer(marker);
+                    policeStationCount++; // Count special police units
+                    return;
+                }
+
+                // Handling Regular Infrastructure & Police
+                if (!activeCategories.includes(item.cat)) return;
+
+                if (!layerGroups[item.cat]) layerGroups[item.cat] = L.layerGroup().addTo(map);
+
+                // 1. Regular Police Station (Associated)
+                if (item.ps_lat && item.ps_lng) {
+                    const psKey = `${item.ps_lat},${item.ps_lng}`;
+                    if (!displayedPolice.has(psKey)) {
+                        const psMarker = L.marker([item.ps_lat, item.ps_lng], {
+                            icon: createIcon(null, 'police')
+                        }).bindPopup(`
+                            <div class="border-l-4 border-blue-600 pl-3">
+                                <div class="font-bold text-blue-800 text-lg mb-1 tracking-wide"><i class="fa-solid fa-shield-halved"></i> 轄區警力</div>
+                                <div class="text-slate-800 font-bold text-base mb-1">${item.ps}</div>
+                                <div class="text-xs text-slate-500 font-mono">${item.ps_addr}</div>
+                            </div>
+                        `);
+                        layerGroups[item.cat].addLayer(psMarker);
+                        displayedPolice.add(psKey);
+                        policeStationCount++;
+                    }
+                }
+
+                // 2. Infrastructure Marker
+                if (!showPoliceOnly) {
+                    const color = categories[item.cat].color;
+                    const infraMarker = L.marker([item.lat, item.lng], {
+                        icon: createIcon(color, 'infra')
+                    }).bindPopup(`
+                        <div class="border-l-4 pl-3" style="border-color:${color}">
+                            <div class="font-bold text-slate-900 text-lg mb-1 tracking-wide">${item.name}</div>
+                            <div class="text-[10px] font-bold text-white px-2 py-[2px] rounded inline-block mb-2 font-mono" style="background-color:${color}">${categories[item.cat].label}</div>
+                            <div class="text-xs text-slate-500 mb-2 font-mono"><i class="fa-solid fa-location-arrow"></i> ${item.addr}</div>
+                            
+                            <div class="bg-slate-50 p-2 rounded border border-slate-200 mt-2">
+                                <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-1">Nearest Station</div>
+                                <div class="font-bold text-blue-700 text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-link"></i> ${item.ps}
+                                </div>
+                            </div>
+                        </div>
+                    `);
+                    layerGroups[item.cat].addLayer(infraMarker);
+
+                    // Connection Line
+                    if (item.ps_lat && item.ps_lng) {
+                        const line = L.polyline([[item.lat, item.lng], [item.ps_lat, item.ps_lng]], {
+                            color: color,
+                            weight: 2,
+                            opacity: 0.6,
+                            dashArray: '4, 8'
+                        }).addTo(map);
+                        connectionLines.push(line);
+                    }
+                }
+            });
+
+            // Count animation
+            animateValue("policeCount", parseInt(document.getElementById('policeCount').innerText), policeStationCount, 500);
+        }
+
+        function animateValue(id, start, end, duration) {
+            if (start === end) return;
+            const range = end - start;
+            let current = start;
+            const increment = end > start ? 1 : -1;
+            const stepTime = Math.abs(Math.floor(duration / range));
+            const obj = document.getElementById(id);
+            const timer = setInterval(function() {
+                current += increment;
+                obj.innerHTML = current;
+                if (current == end) {
+                    clearInterval(timer);
+                }
+            }, stepTime > 50 ? 50 : stepTime); 
+        }
+
+        function toggleFilter(filterId) {
+            const cb = document.getElementById('filter-' + filterId);
+            cb.checked = !cb.checked; // logic is handled by onclick on parent, but just to be safe
+            // Actually the onclick toggles the checkbox state if we click the div. 
+            // If we click the checkbox directly, it toggles itself.
+            // Let's rely on the change event listener or just manual call.
+            renderMarkers();
+        }
+        
+        // Helper to fix toggle behavior
+        document.querySelectorAll('.tech-checkbox-purple, .tech-checkbox-orange').forEach(cb => {
+            cb.addEventListener('change', renderMarkers);
+            cb.addEventListener('click', (e) => e.stopPropagation()); // prevent double toggle from parent div
+        });
+
+
+        function createFilters() {
+            const container = document.getElementById('categoryFilters');
+            // Filter out internal categories sps2/sps7
+            const renderCats = Object.keys(categories).filter(k => k !== 'sps2' && k !== 'sps7');
+            
+            renderCats.forEach(key => {
+                const cat = categories[key];
+                const div = document.createElement('div');
+                div.className = "flex items-center space-x-3 p-2 hover:bg-slate-50 rounded transition-colors group cursor-pointer border border-transparent hover:border-slate-200";
+                div.innerHTML = `
+                    <input type="checkbox" name="catFilter" value="${key}" checked class="tech-checkbox">
+                    <i class="fa-solid ${cat.icon} w-5 text-center text-sm transition-colors" style="color:${cat.color}"></i>
+                    <span class="text-sm text-slate-600 font-mono tracking-wide group-hover:text-slate-900 transition-colors">${cat.label}</span>
+                `;
+                
+                div.addEventListener('click', (e) => {
+                    if (e.target.tagName !== 'INPUT') {
+                        const cb = div.querySelector('input');
+                        cb.checked = !cb.checked;
+                        cb.dispatchEvent(new Event('change'));
+                    }
+                });
+
+                container.appendChild(div);
+            });
+
+            document.querySelectorAll('input[name="catFilter"]').forEach(cb => {
+                cb.addEventListener('change', renderMarkers);
+            });
+            document.getElementById('policeOnlyToggle').addEventListener('change', renderMarkers);
+        }
+
+        function exportCSV() {
+            let csvContent = "\uFEFF"; 
+            csvContent += "類型,名稱,地址/駐地,詳細描述/鄰近派出所\n";
+
+            // Regular Data
+            const activeCategories = Array.from(document.querySelectorAll('input[name="catFilter"]:checked')).map(cb => cb.value);
+            rawData.forEach(item => {
+                if(item.cat !== 'sps2' && item.cat !== 'sps7' && activeCategories.includes(item.cat)){
+                    csvContent += `"${categories[item.cat].label}","${item.name}","${item.addr}","鄰近: ${item.ps} (${item.ps_dist}km)"\n`;
+                }
+            });
+
+            // Special Police Data
+            if(document.getElementById('filter-sps2').checked) {
+                rawData.filter(i => i.cat === 'sps2').forEach(item => {
+                    csvContent += `"保二總隊","${item.name}","${item.addr}","${item.desc}"\n`;
+                });
+            }
+            if(document.getElementById('filter-sps7').checked) {
+                rawData.filter(i => i.cat === 'sps7').forEach(item => {
+                    csvContent += `"保七總隊","${item.name}","${item.addr}","${item.desc}"\n`;
+                });
+            }
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", "TACTICAL_MAP_DATA.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Sidebar Toggle
+        const sidebar = document.getElementById('sidebar');
+        const toggleBtn = document.getElementById('sidebarToggleBtn');
+        const mobileCloseBtn = document.getElementById('toggleSidebarMobile');
+
+        toggleBtn.addEventListener('click', () => { sidebar.classList.toggle('-translate-x-full'); });
+        mobileCloseBtn.addEventListener('click', () => { sidebar.classList.add('-translate-x-full'); });
+
+        createFilters();
+        initMap();
+
+        if (window.innerWidth < 768) { sidebar.classList.add('-translate-x-full'); }
+
+    </script>
+</body>
+</html>
